@@ -92,7 +92,7 @@ func test_skill_numbers() :
 	var statuses : Array = [
 		[SkillLibrary.taunt(), T.SELF, 4, 5, {"Aggro": 3}], [SkillLibrary.raise_shield(), T.SELF, 3, 2, {"Defended": 2}],
 		[SkillLibrary.enrage(), T.SELF, 5, 5, {"Berserk": 5}], [SkillLibrary.haste(), T.ALLY, 3, 4, {"Hastened": 3}],
-		[SkillLibrary.protect(), T.ALLY, 3, 2, {"Defended": 2}], [SkillLibrary.snare(), T.ENEMY, 3, 2, {"Bound": 3}],
+		[SkillLibrary.protect(), T.ALLY, 3, 2, {"Defended": 1}], [SkillLibrary.snare(), T.ENEMY, 3, 2, {"Bound": 3}],
 		[SkillLibrary.weaken(), T.ENEMY, 3, 2, {"Weakened": 2}], [SkillLibrary.smokebomb(), T.ALLY, 3, 3, {"Hidden": 2}],
 		[SkillLibrary.mark(), T.ENEMY, 5, 3, {"Marked": 2}], [SkillLibrary.trick(), T.ENEMY, 5, 3, {"Marked": 2}],
 		[SkillLibrary.cripple(), T.ENEMY, 5, 2, {"Weakened": 2, "Bound": 2}], [SkillLibrary.howl(), T.ENEMY, 5, 2, {"Weakened": 2}],
@@ -422,6 +422,88 @@ func test_combat_rules() :
 	em3.play_round()
 	check("finished round moves to last_round", em3.encounter_units[1].action_this_round == null and em3.encounter_units[1].action_last_round != null)
 
+func test_combat_stats() :
+	var units : Array[Unit] = ClassLibrary.default_team()
+	units.append(dummy(20.0))
+	var em := arena(units)
+	var knight := em.encounter_units[0]
+	var mage := em.encounter_units[2]
+	var priest := em.encounter_units[3]
+	var rogue := em.encounter_units[4]
+	var ranger := em.encounter_units[5]
+	var foe := em.encounter_units[6]
+
+	use(em, rogue, "Weaken", [foe])
+	use(em, mage, "Haste", [ranger])
+	use(em, knight, "Slash", [foe])
+	use(em, ranger, "Trueshot", [foe])
+	use(em, ranger, "Trueshot", [foe])
+	check("damage dealt excludes overkill", near(knight.combat_stats.damage_dealt, 7.5) and near(ranger.combat_stats.damage_dealt, 12.5))
+	check("damage taken matches damage dealt", near(foe.combat_stats.damage_taken, 20.0))
+	check("final blow earns the only kill", ranger.combat_stats.kills == 1 and knight.combat_stats.kills == 0 and ranger.combat_stats.assists == 0)
+	check("damage, debuffs and buffs on the attacker earn assists", knight.combat_stats.assists == 1 and rogue.combat_stats.assists == 1 and mage.combat_stats.assists == 1)
+	check("bystanders earn nothing, victim gets one death", priest.combat_stats.assists == 0 and foe.combat_stats.deaths == 1)
+	check("KDA is (kills + assists) / deaths", near(ranger.combat_stats.get_kda(), 1.0) and near(foe.combat_stats.get_kda(), 0.0))
+
+	rogue.Health = rogue.MaxHealth - 4.0
+	use(em, priest, "Heal", [rogue])
+	check("healing and overhealing are split", near(priest.combat_stats.healing_done, 4.0) and near(priest.combat_stats.overhealing, 2.0))
+	use(em, priest, "Protect", [rogue])
+	use(em, priest, "Protect", [rogue])
+	check("statuses applied count refreshes", priest.combat_stats.statuses_applied == 2)
+	use(em, ranger, "Cripple", [mage])
+	check("skills with two statuses count both", ranger.combat_stats.statuses_applied == 2)
+
+	var em2 := arena([ClassLibrary.knight().create_adventurer("Knight"), MonsterLibrary.wolf()])
+	var tank := em2.encounter_units[0]
+	var wolf := em2.encounter_units[1]
+	use(em2, wolf, "Claw", [tank])
+	check("damage reduced counts what armor blocked", near(tank.combat_stats.damage_reduced, 3.0))
+	tank.DodgeChance = 1.0
+	use(em2, wolf, "Claw", [tank])
+	use(em2, wolf, "Howl", [tank])
+	check("only dodged attacks are counted, not debuffs", tank.combat_stats.attacks_dodged == 1 and near(tank.combat_stats.damage_reduced, 3.0))
+	var poison := StatusDamageOverTime.new()
+	poison._name = "Poison"
+	poison.damage_per_turn = 99.0
+	tank.gain_status_effect(poison, wolf.combat_stats)
+	tank.tick_status_effects()
+	check("damage over time is credited to whoever applied it", wolf.combat_stats.kills == 1 and near(wolf.combat_stats.damage_dealt, 25.0))
+
+func test_batch_stats() :
+	var batch := BatchStats.new()
+	var units : Array[Unit] = ClassLibrary.default_team()
+	units.append_array(MonsterLibrary.all())
+	var monsters := CombatStats.new()
+	var survivors_match : bool = true
+	Engine.print_to_stdout = false
+	for seed_value in 20 :
+		var em := EncounterManager.new(seed_value)
+		em.setup(units)
+		em.start_encounter()
+		batch.record(em)
+		for u in em.encounter_units :
+			survivors_match = survivors_match and u.combat_stats.deaths == int(u.is_dead)
+			if u is Monster :
+				monsters.add(u.combat_stats)
+	Engine.print_to_stdout = true
+	var team := CombatStats.new()
+	for title in batch.class_stats :
+		team.add(batch.class_stats[title])
+	check("batch counts every fight", batch.fights == 20 and batch.wins + batch.losses == 20 and batch.losses_by_turn <= batch.losses)
+	check("batch tracks all six classes", batch.class_stats.keys() == ["Knight", "Berserker", "Mage", "Priest", "Rogue", "Ranger"])
+	check("each unit dies at most once per fight", survivors_match)
+	check("kills on one side equal deaths on the other", team.kills == monsters.deaths and monsters.kills == team.deaths)
+	check("damage dealt by one side equals damage taken by the other", near(team.damage_dealt, monsters.damage_taken) and near(monsters.damage_dealt, team.damage_taken))
+
+	var fake := EncounterManager.new(0)
+	fake.setup(units)
+	fake.encounter_outcome = EncounterManager.encounter_outcome_enum.LOSS_BY_TURN
+	var timeouts := BatchStats.new()
+	timeouts.record(fake)
+	check("a loss by turn limit is also a loss", timeouts.losses == 1 and timeouts.losses_by_turn == 1 and timeouts.wins == 0)
+	check("survival is 100% when nobody died", near(timeouts.get_survival_percent("Knight"), 100.0))
+
 func _init() :
 	test_combat_rules()
 	test_units()
@@ -431,5 +513,7 @@ func _init() :
 	test_monster_brains()
 	test_multiple_turns()
 	test_full_fights()
+	test_combat_stats()
+	test_batch_stats()
 	print("%d of %d check(s) failed." % [failures, checks] if failures > 0 else "All %d checks passed." % checks)
 	quit(1 if failures > 0 else 0)

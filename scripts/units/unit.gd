@@ -40,6 +40,8 @@ var action_this_round : ActionChoice : # latest action this round, null if it ha
 	get : return null if actions_this_round.is_empty() else actions_this_round.back()
 var action_last_round : ActionChoice : # final action of last round, null if it did not act
 	get : return null if actions_last_round.is_empty() else actions_last_round.back()
+var combat_stats : CombatStats = CombatStats.new() # what this unit did during the encounter
+var _contributors : Dictionary[CombatStats, bool] = {} # everyone who earns a kill or an assist if this unit dies
 var _base_speed : float = 0.0
 var _wait_action : ActionWait
 
@@ -131,32 +133,55 @@ func get_mitigated_damage(raw_damage : float, damage_type : Attack.DamageType) -
 
 func process_attack(attack : Attack, attacker : Unit, rng : RandomNumberGenerator) :
 	if dodge(attack.accuracy, rng) :
+		combat_stats.attacks_dodged += 1
 		return
 	var raw_damage : float = attack.get_raw_damage(attacker)
 	var bonus_damage : float = 0.0
 	for status in StatusEffects :
 		bonus_damage += status.get_bonus_damage(raw_damage)
-	take_damage(get_mitigated_damage(raw_damage, attack.damage_type) + bonus_damage)
+	var mitigated_damage : float = get_mitigated_damage(raw_damage, attack.damage_type)
+	combat_stats.damage_reduced += raw_damage - mitigated_damage
+	for status in attacker.StatusEffects :
+		if !status.is_debuff and status.source != null :
+			_contributors[status.source] = true
+	take_damage(mitigated_damage + bonus_damage, attacker.combat_stats)
 	if !is_dead :
 		for status in attack.Statuses_on_hit :
-			gain_status_effect(status)
+			gain_status_effect(status, attacker.combat_stats)
 
 # Returns the damage actually removed from Health.
-func take_damage(damage : float) -> float :
+func take_damage(damage : float, source : CombatStats = null) -> float :
 	var before : float = Health
 	Health = clampf(Health - damage, 0.0, MaxHealth)
 	print("%s took %.1f damage !" % [Name, before - Health])
+	combat_stats.damage_taken += before - Health
+	if source != null :
+		source.damage_dealt += before - Health
+		_contributors[source] = true
 	if Health <= 0.0 and !is_dead :
 		go_down()
+		credit_death(source)
 	return before - Health
 
+# The final blow earns the kill, every other contributor earns an assist.
+func credit_death(killer : CombatStats) :
+	combat_stats.deaths += 1
+	if killer != null :
+		killer.kills += 1
+	for contributor in _contributors :
+		if contributor != killer :
+			contributor.assists += 1
+
 # Returns the health actually restored, anything above that is overheal.
-func heal(amount : float) -> float :
+func heal(amount : float, source : CombatStats = null) -> float :
 	if is_dead :
 		return 0.0
 	var before : float = Health
 	Health = minf(Health + amount, MaxHealth)
 	print("%s healed %.1f health !" % [Name, Health - before])
+	if source != null :
+		source.healing_done += Health - before
+		source.overhealing += amount - (Health - before)
 	return Health - before
 
 func go_down() :
@@ -170,19 +195,25 @@ func get_status_effect(status_name : String) -> StatusEffect :
 			return status
 	return null
 
-func gain_status_effect(status_template : StatusEffect) :
+func gain_status_effect(status_template : StatusEffect, source : CombatStats = null) :
 	if is_dead :
 		return
+	if source != null :
+		source.statuses_applied += 1
+		if status_template.is_debuff :
+			_contributors[source] = true
 	var existing : StatusEffect = get_status_effect(status_template._name)
 	if existing != null :
 		if status_template.duration >= existing.remaining_turns :
 			existing.remaining_turns = status_template.duration
 			existing.skip_next_countdown = is_taking_turn
+			existing.source = source
 		print("%s's %s was refreshed." % [Name, existing._name])
 		return
 	var status : StatusEffect = status_template.duplicate()
 	status.remaining_turns = status.duration
 	status.skip_next_countdown = is_taking_turn
+	status.source = source
 	StatusEffects.append(status)
 	status.on_status_gained(self)
 	print("%s gained %s." % [Name, status._name])

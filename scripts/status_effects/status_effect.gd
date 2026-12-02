@@ -6,6 +6,7 @@ class_name StatusEffect
 @export var is_debuff : bool = true
 
 var remaining_turns : int = 0
+var source : CombatStats # stats of the unit that applied it, null if unknown
 var skip_next_countdown : bool = false # set when gained during the holder's own turn, so that turn does not count
 
 # When this status is applied

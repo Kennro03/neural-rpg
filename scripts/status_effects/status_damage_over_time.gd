@@ -5,4 +5,4 @@ class_name StatusDamageOverTime
 
 func on_status_ticked(holder : Unit) :
 	print("%s suffers from %s." % [holder.Name, _name])
-	holder.take_damage(damage_per_turn)
+	holder.take_damage(damage_per_turn, source)

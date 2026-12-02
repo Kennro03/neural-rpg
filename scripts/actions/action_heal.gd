@@ -10,4 +10,4 @@ func _init() :
 func use(user : Unit, targets : Array[Unit], _rng : RandomNumberGenerator) :
 	var amount : float = maxf(healing + power_scaling * user.MagicPower, 0.0)
 	for target in targets :
-		target.heal(amount)
+		target.heal(amount, user.combat_stats)

@@ -32,7 +32,7 @@ func grant_aggro(user : Unit) :
 		return
 	var aggro := StatusAggro.new()
 	aggro.duration = aggro_duration
-	user.gain_status_effect(aggro)
+	user.gain_status_effect(aggro, user.combat_stats)
 
 # Applies the action's effect to already-validated targets; subclasses override this.
 func use(_user : Unit, _targets : Array[Unit], _rng : RandomNumberGenerator) :
