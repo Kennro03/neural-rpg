@@ -19,6 +19,13 @@ config/icon="res://icon.svg"
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[file_customization]
+
+folder_colors={
+"res://scripts/": "blue",
+"res://tests/": "green"
+}
+
 [input_devices]
 
 joypads/ignore_joypad_on_unfocused_application=true
