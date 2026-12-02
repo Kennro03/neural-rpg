@@ -12,7 +12,7 @@ enum DamageType { PHYSICAL, MAGIC, TRUE }
 func get_raw_damage(attacker : Unit) -> float :
 	match damage_type :
 		DamageType.PHYSICAL :
-			return damage + power_scaling * attacker.Power
+			return maxf(damage + power_scaling * attacker.Power, 0.0)
 		DamageType.MAGIC :
-			return damage + power_scaling * attacker.MagicPower
+			return maxf(damage + power_scaling * attacker.MagicPower, 0.0)
 	return damage

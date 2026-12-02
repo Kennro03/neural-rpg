@@ -1,11 +1,12 @@
 extends StatusEffect
 class_name StatusStatModifier
 
-@export_enum("Armor", "MagicArmor", "Power", "MagicPower", "Speed", "DodgeChance") var stat : String = "Armor"
-@export var amount : float = -5.0 # negative for a debuff, positive for a buff
+@export var modifiers : Dictionary[String, float] = {} # Unit stat name -> flat amount, negative for a debuff
 
 func on_status_gained(holder : Unit) :
-	holder.set(stat, holder.get(stat) + amount)
+	for stat in modifiers :
+		holder.set(stat, holder.get(stat) + modifiers[stat])
 
 func on_status_cleared(holder : Unit) :
-	holder.set(stat, holder.get(stat) - amount)
+	for stat in modifiers :
+		holder.set(stat, holder.get(stat) - modifiers[stat])

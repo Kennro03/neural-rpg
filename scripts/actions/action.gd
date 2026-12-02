@@ -8,6 +8,7 @@ class_name Action
 @export var action_cooldown : int = 0 # number of the user's own turns this action stays locked after use
 @export var aggro_duration : int = 0 # using this action grants the user aggro for this many of its turns, 0 for none
 @export var ignores_aggro : bool = false # lets a single-target enemy action pick any enemy despite aggro
+@export var target_health_below : float = 0.0 # only targets with less Health than this are valid, 0 for no limit
 
 var remaining_cooldown : int = 0
 
@@ -15,7 +16,10 @@ func is_usable(user : Unit) -> bool :
 	return remaining_cooldown <= 0 and user.Energy >= action_energy_cost
 
 func get_candidates(user : Unit, units : Array[Unit]) -> Array[Unit] :
-	return SkillTargeting.get_candidates(targeting, user, units, !ignores_aggro)
+	var candidates : Array[Unit] = SkillTargeting.get_candidates(targeting, user, units, !ignores_aggro)
+	if target_health_below <= 0.0 :
+		return candidates
+	return candidates.filter(func(u : Unit) : return u.Health < target_health_below)
 
 func start_cooldown() :
 	remaining_cooldown = action_cooldown

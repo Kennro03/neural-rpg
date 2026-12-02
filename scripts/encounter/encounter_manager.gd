@@ -82,8 +82,8 @@ func start_encounter() :
 	print("The encounter has ended !")
 	for u in encounter_units :
 		u.clear_status_effects()
-		u.action_this_round = null # choices point back at units, clearing them avoids leaking reference cycles
-		u.action_last_round = null
+		u.actions_this_round.clear() # choices point back at units, clearing them avoids leaking reference cycles
+		u.actions_last_round.clear()
 
 	if number_of_living_adventurers() == 0 :
 		print("Adventurers lose !")
@@ -103,31 +103,31 @@ func play_round() :
 	while !round_over :
 		next_unit = select_next_unit()
 		start_turn(next_unit)
-		next_unit.has_played = true
+		next_unit.turns_taken += 1
 		round_over = is_round_over()
 	for u in encounter_units :
 		u.has_played = false
-		u.action_last_round = u.action_this_round
-		u.action_this_round = null
+		u.actions_last_round = u.actions_this_round
+		u.actions_this_round = []
 	round_number += 1
 
-# Debug snapshot of every unit: side, health, energy and statuses with their remaining turns.
+# Debug snapshot of every unit, fastest first: side, health, energy, speed and statuses with their remaining turns.
 func print_state() :
-	for u in encounter_units :
+	for u in get_units_by_speed() :
 		var side : String = "ADV" if u is Adventurer else "MON"
 		var statuses : PackedStringArray = []
 		for s in u.StatusEffects :
 			statuses.append("%s(%s)" % [s._name, "perm" if s.is_permanent() else str(s.remaining_turns)])
 		var status_text : String = ", ".join(statuses) if !statuses.is_empty() else "-"
 		var life : String = "DEAD" if u.is_dead else "HP %5.1f/%-5.1f" % [u.Health, u.MaxHealth]
-		print("  [%s] %-10s %-15s EN %4.1f/%-4.1f | %s" % [side, u.Name, life, u.Energy, u.MaxEnergy, status_text])
+		var speed_text : String = "/".join(u.get_turn_speeds().map(func(s : float) : return "%.1f" % s))
+		print("  [%s] %-10s %-15s EN %4.1f/%-4.1f SPD %-4s | %s" % [side, u.Name, life, u.Energy, u.MaxEnergy, speed_text, status_text])
 
 # Actions already played this round, in the order they happened.
 func get_round_actions() -> Array[ActionChoice] :
 	var played : Array[ActionChoice] = []
 	for u in encounter_units :
-		if u.action_this_round != null :
-			played.append(u.action_this_round)
+		played.append_array(u.actions_this_round)
 	played.sort_custom(func(a : ActionChoice, b : ActionChoice) : return a.turn_order < b.turn_order)
 	return played
 
@@ -151,8 +151,10 @@ func get_units_by_speed() -> Array[Unit] :
 
 # Equal speeds fall back to encounter order so turn order never depends on the sort algorithm.
 func sort_fastest(u1 : Unit, u2 : Unit) -> bool :
-	if u1.Speed != u2.Speed :
-		return u1.Speed > u2.Speed
+	var speed1 : float = u1.get_next_turn_speed()
+	var speed2 : float = u2.get_next_turn_speed()
+	if speed1 != speed2 :
+		return speed1 > speed2
 	return u1.encounter_index < u2.encounter_index
 
 func select_next_unit() -> Unit :
@@ -190,7 +192,7 @@ func play_action(unit : Unit) :
 	choice.user = unit
 	choice.turn_order = actions_played_this_round
 	actions_played_this_round += 1
-	unit.action_this_round = choice
+	unit.actions_this_round.append(choice)
 	print("%s uses %s." % [unit.Name, action.action_name])
 	unit.Energy -= action.action_energy_cost
 	action.grant_aggro(unit)

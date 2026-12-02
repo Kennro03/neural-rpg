@@ -24,5 +24,9 @@ func on_status_expire(holder : Unit) :
 func on_status_cleared(_holder : Unit) :
 	pass
 
+# Extra true damage the holder takes when an attack hits it
+func get_bonus_damage(_raw_damage : float) -> float :
+	return 0.0
+
 func is_permanent() -> bool :
 	return duration <= 0
