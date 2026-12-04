@@ -22,7 +22,7 @@ static func knight() -> AdventurerClass :
 		[SkillLibrary.slash(), SkillLibrary.taunt(), SkillLibrary.raise_shield()])
 
 static func berserker() -> AdventurerClass :
-	return _class("Berserker", [35, 8, 1, 1, 1, 0, 0, 5, 0.10],
+	return _class("Berserker", [30, 8, 1, 1, 1, 0, 0, 5, 0.10],
 		[SkillLibrary.cleave(), SkillLibrary.enrage(), SkillLibrary.onrush()])
 
 static func mage() -> AdventurerClass :

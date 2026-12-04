@@ -60,7 +60,7 @@ func check_unit(u : Unit, stats : Array, skills : Array) :
 func test_units() :
 	var t : Array[Unit] = ClassLibrary.default_team()
 	check_unit(t[0], [25, 10, 1, 3, 3, 0, 0, 3, 0.05], ["Slash", "Taunt", "Raise shield"])
-	check_unit(t[1], [35, 8, 1, 1, 1, 0, 0, 5, 0.10], ["Cleave", "Enrage", "Onrush"])
+	check_unit(t[1], [30, 8, 1, 1, 1, 0, 0, 5, 0.10], ["Cleave", "Enrage", "Onrush"])
 	check_unit(t[2], [20, 20, 2, 0, 0, 0, 0, 3, 0.10], ["Whack", "Magic missile", "Fireball", "Haste"])
 	check_unit(t[3], [20, 20, 2, 0, 0, 0, 0, 3, 0.10], ["Whack", "Heal", "Healing field", "Protect"])
 	check_unit(t[4], [15, 14, 1, 1, 1, 0, 0, 6, 0.20], ["Stab", "Snare", "Weaken", "Smokebomb"])
